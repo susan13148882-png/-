@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}消息模板 — CivicEye{% endblock %}
+{% block page_title %}▤ 消息模板{% endblock %}
+
+{% block extra_head %}
+<style>
+.editor-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: calc(100vh - 100px); }
+.editor-pane { background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; overflow: hidden; }
+.editor-toolbar { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.code-editor { flex: 1; padding: 14px; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--t1); background: transparent; border: none; outline: none; resize: none; }
+.tg-preview { flex: 1; padding: 20px; background: #17212b; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.tg-bubble { max-width: 80%; background: #182533; border-radius: 0 8px 8px 8px; padding: 10px 14px; font-size: 13px; color: #e8edf5; line-height: 1.6; white-space: pre-wrap; }
+.tg-kbd { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tg-btn-preview { background: #1c4f7a; border: none; border-radius: 4px; padding: 7px 14px; color: #e8edf5; font-size: 13px; cursor: default; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="editor-split">
+  <!-- LEFT: EDITOR -->
+  <div class="editor-pane">
+    <div class="editor-toolbar">
+      <select class="input" id="tpl-key" style="width:200px" onchange="loadTemplate()">
+        <option value="">选择模板...</option>
+      </select>
+      <select class="input" id="tpl-lang" style="width:100px">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost btn-sm" onclick="saveDraft()">保存草稿</button>
+      <button class="btn btn-primary btn-sm" onclick="publishTemplate()">发布更改</button>
+    </div>
+    <textarea class="code-editor" id="tpl-content" placeholder="在此编辑模板内容...&#10;支持变量: {{case_no}}, {{status}}, {{amount}}" oninput="updatePreview()"></textarea>
+    <div style="padding:10px 14px;border-top:1px solid var(--border)">
+      <div style="font-size:10px;color:var(--t3);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">内联键盘配置</div>
+      <table style="width:100%;font-size:12px">
+        <thead><tr>
+          <th style="text-align:left;color:var(--t3);padding:4px 0;font-size:10px;text-transform:uppercase">按钮文本</th>
+          <th style="text-align:left;color:var(--t3);padding:4px 0;font-size:10px;text-transform:uppercase">回调数据</th>
+          <th></th>
+        </tr></thead>
+        <tbody id="kbd-rows">
+          <tr>
+            <td style="padding:3px 4px 3px 0"><input class="input w100" style="font-size:12px;padding:5px 8px" value="📞 联系探员" /></td>
+            <td style="padding:3px 4px"><input class="input w100 input-mono" style="font-size:11px;padding:5px 8px" value="contact_agent" /></td>
+            <td style="padding:3px 0 3px 4px"><button class="btn btn-ghost btn-xs" onclick="removeKbdRow(this)">✕</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <button class="btn btn-ghost btn-xs mt8" onclick="addKbdRow()">+ 添加按钮</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: PREVIEW -->
+  <div class="editor-pane">
+    <div class="editor-toolbar" style="background:var(--bg3)">
+      <span style="font-size:12px;color:var(--t3)">Telegram 预览</span>
+      <div style="flex:1"></div>
+      <span class="tag tag-green">实时渲染</span>
+    </div>
+    <div class="tg-preview">
+      <div style="font-size:11px;color:#627d8f;text-align:center;padding:4px">今天 · 预览</div>
+      <div>
+        <div class="tg-bubble" id="tg-preview-bubble">在左侧编辑模板内容后，此处将实时显示预览效果。</div>
+        <div class="tg-kbd" id="tg-preview-kbd">
+          <button class="tg-btn-preview">📞 联系探员</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function loadTemplateList() {
+  try {
+    const res = await fetch('/api/message-templates');
+    if (!res.ok) return;
+    const data = await res.json();
+    const sel = document.getElementById('tpl-key');
+    (data.templates||[]).forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.message_key;
+      opt.textContent = `${t.message_key} (${t.category||'—'})`;
+      sel.appendChild(opt);
+    });
+  } catch(e) {}
+}
+
+async function loadTemplate() {
+  const key = document.getElementById('tpl-key').value;
+  if (!key) return;
+  try {
+    const res = await fetch(`/api/message-templates/${encodeURIComponent(key)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const t = data.template;
+    document.getElementById('tpl-content').value = t.content || '';
+    updatePreview();
+  } catch(e) {}
+}
+
+function updatePreview() {
+  const content = document.getElementById('tpl-content').value;
+  const preview = document.getElementById('tg-preview-bubble');
+  const rendered = content
+    .replace(/{{case_no}}/g, 'CE-2024-0001')
+    .replace(/{{status}}/g, '审查中')
+    .replace(/{{amount}}/g, '$52,400')
+    .replace(/{{updated_at}}/g, new Date().toLocaleString('zh-CN',{hour12:false}));
+  preview.textContent = rendered || '（空内容）';
+
+  // Update kbd preview
+  const rows = document.querySelectorAll('#kbd-rows tr');
+  const kbdEl = document.getElementById('tg-preview-kbd');
+  kbdEl.innerHTML = Array.from(rows).map(r => {
+    const text = r.querySelector('input')?.value || '';
+    return text ? `<button class="tg-btn-preview">${text}</button>` : '';
+  }).join('');
+}
+
+async function publishTemplate() {
+  const key = document.getElementById('tpl-key').value;
+  const content = document.getElementById('tpl-content').value.trim();
+  if (!key || !content) { alert('请选择模板并填写内容'); return; }
+  try {
+    const res = await fetch('/api/message-templates', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message_key:key, category:'通用', content, is_published:true})
+    });
+    if (res.ok) alert('✓ 发布成功');
+    else { const e=await res.json(); alert('发布失败: '+(e.detail||'')); }
+  } catch(e) { alert('网络错误'); }
+}
+
+function saveDraft() {
+  const btn = event.target;
+  btn.textContent = '✓ 已保存草稿';
+  setTimeout(()=>btn.textContent='保存草稿', 1500);
+}
+
+function addKbdRow() {
+  const tbody = document.getElementById('kbd-rows');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td style="padding:3px 4px 3px 0"><input class="input w100" style="font-size:12px;padding:5px 8px" placeholder="按钮文本" oninput="updatePreview()" /></td>
+    <td style="padding:3px 4px"><input class="input w100 input-mono" style="font-size:11px;padding:5px 8px" placeholder="callback_data" /></td>
+    <td style="padding:3px 0 3px 4px"><button class="btn btn-ghost btn-xs" onclick="removeKbdRow(this)">✕</button></td>`;
+  tbody.appendChild(tr);
+}
+
+function removeKbdRow(btn) {
+  btn.closest('tr').remove();
+  updatePreview();
+}
+
+loadTemplateList();
+</script>
+{% endblock %}

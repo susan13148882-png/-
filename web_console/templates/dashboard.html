@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 — CivicEye{% endblock %}
+{% block page_title %}◈ 仪表盘{% endblock %}
+
+{% block content %}
+<!-- STAT CARDS -->
+<div class="stat-grid" id="stat-grid">
+  <div class="stat-card blue">
+    <div class="stat-label">总案件数</div>
+    <div class="stat-value" id="s-total">—</div>
+    <div class="stat-sub">累计录入</div>
+  </div>
+  <div class="stat-card amber">
+    <div class="stat-label">待初审</div>
+    <div class="stat-value" id="s-pending">—</div>
+    <div class="stat-sub">Pending Review</div>
+  </div>
+  <div class="stat-card purple">
+    <div class="stat-label">审查中</div>
+    <div class="stat-value" id="s-review">—</div>
+    <div class="stat-sub">Under Review</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-label">已结案</div>
+    <div class="stat-value" id="s-closed">—</div>
+    <div class="stat-sub">Case Closed</div>
+  </div>
+</div>
+
+<!-- AMOUNT CARD -->
+<div class="card mb16" style="padding:16px;display:flex;align-items:center;gap:20px">
+  <div>
+    <div class="stat-label">涉案总金额（USD）</div>
+    <div style="font-size:28px;font-weight:700;font-family:var(--mono);color:var(--amber)" id="s-amount">—</div>
+  </div>
+  <div style="flex:1"></div>
+  <a href="/cases" class="btn btn-ghost btn-sm">查看所有案件 →</a>
+</div>
+
+<!-- RECENT CASES -->
+<div class="card">
+  <div class="section-header" style="padding:14px 16px 14px;margin:0;border-bottom:1px solid var(--border)">
+    <span class="section-title">近期案件</span>
+    <a href="/cases" class="btn btn-ghost btn-sm">全部案件 →</a>
+  </div>
+  <div id="recent-cases-body">
+    <div style="padding:24px;text-align:center;color:var(--t3);font-size:13px">加载中...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function loadDashboard() {
+  try {
+    const [statsRes, casesRes] = await Promise.all([
+      fetch('/api/dashboard/stats'),
+      fetch('/api/cases?limit=8&sort_by=created_at&sort_dir=desc')
+    ]);
+    if (statsRes.ok) {
+      const s = await statsRes.json();
+      document.getElementById('s-total').textContent = s.total_cases ?? '—';
+      document.getElementById('s-pending').textContent = s.pending_cases ?? '—';
+      document.getElementById('s-review').textContent = s.in_review_cases ?? '—';
+      document.getElementById('s-closed').textContent = s.closed_cases ?? '—';
+      document.getElementById('s-amount').textContent = s.total_amount_usd
+        ? '$' + Number(s.total_amount_usd).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+        : '—';
+    }
+    if (casesRes.ok) {
+      const d = await casesRes.json();
+      renderRecentCases(d.cases || []);
+    }
+  } catch(e) { console.error(e); }
+}
+
+function statusTag(s) {
+  const map = {
+    'Pending Initial Review': ['tag-amber','待初审'],
+    'Under Review':           ['tag-purple','审查中'],
+    'Case Closed':            ['tag-blue','已结案'],
+  };
+  const [cls, label] = map[s] || ['tag-blue', s || '—'];
+  return `<span class="tag ${cls}">${label}</span>`;
+}
+
+function renderRecentCases(cases) {
+  const el = document.getElementById('recent-cases-body');
+  if (!cases.length) {
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--t3);font-size:13px">暂无案件</div>';
+    return;
+  }
+  el.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>案号</th><th>平台</th><th>金额</th><th>状态</th><th>提交时间</th><th>操作</th>
+        </tr></thead>
+        <tbody>
+          ${cases.map(c => `<tr>
+            <td class="mono text-accent">${c.case_no}</td>
+            <td>${c.platform || '—'}</td>
+            <td class="mono text-amber">${c.amount ? '$'+Number(c.amount).toLocaleString() : '—'} ${c.coin||''}</td>
+            <td>${statusTag(c.status)}</td>
+            <td class="mono" style="color:var(--t3)">${(c.created_at||'').slice(0,16)}</td>
+            <td><a href="/cases/${encodeURIComponent(c.case_no)}" class="btn btn-ghost btn-xs">查看</a></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+loadDashboard();
+setInterval(loadDashboard, 60000);
+</script>
+{% endblock %}

@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}案件档案 — CivicEye{% endblock %}
+{% block page_title %}▣ 案件档案{% endblock %}
+
+{% block content %}
+<!-- FILTER BAR -->
+<div class="filter-bar">
+  <input class="input" id="f-q" style="width:220px" placeholder="案号 / 平台 / 联系方式" onkeydown="if(event.key==='Enter')loadCases(1)" />
+  <select class="input" id="f-status" style="width:140px" onchange="loadCases(1)">
+    <option value="">全部状态</option>
+    <option value="pending">待初审</option>
+    <option value="under_review">审查中</option>
+    <option value="closed">已结案</option>
+  </select>
+  <select class="input" id="f-sort" style="width:140px" onchange="loadCases(1)">
+    <option value="created_at">按提交时间</option>
+    <option value="updated_at">按更新时间</option>
+    <option value="amount">按金额</option>
+    <option value="status">按状态</option>
+    <option value="case_no">按案号</option>
+  </select>
+  <select class="input" id="f-dir" style="width:100px" onchange="loadCases(1)">
+    <option value="desc">降序</option>
+    <option value="asc">升序</option>
+  </select>
+  <button class="btn btn-primary btn-sm" onclick="loadCases(1)">搜索</button>
+  <button class="btn btn-ghost btn-sm" onclick="resetFilter()">重置</button>
+  <div style="flex:1"></div>
+  <span class="mono" style="font-size:11px;color:var(--t3)" id="total-count"></span>
+</div>
+
+<!-- TABLE -->
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>案号</th><th>平台</th><th>金额</th><th>状态</th><th>提交时间</th><th>更新时间</th><th>操作</th>
+      </tr></thead>
+      <tbody id="cases-tbody">
+        <tr><td colspan="7" style="text-align:center;padding:24px;color:var(--t3)">加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination" id="pagination"></div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentPage = 1;
+const PAGE_SIZE = 15;
+
+function statusTag(s) {
+  const map = {
+    'Pending Initial Review': ['tag-amber','待初审'],
+    'Under Review':           ['tag-purple','审查中'],
+    'Case Closed':            ['tag-blue','已结案'],
+  };
+  const [cls, label] = map[s] || ['tag-blue', s||'—'];
+  return `<span class="tag ${cls}">${label}</span>`;
+}
+
+async function loadCases(page=1) {
+  currentPage = page;
+  const q = document.getElementById('f-q').value.trim();
+  const status = document.getElementById('f-status').value;
+  const sort = document.getElementById('f-sort').value;
+  const dir = document.getElementById('f-dir').value;
+  const offset = (page-1)*PAGE_SIZE;
+
+  let url = `/api/cases?limit=${PAGE_SIZE}&offset=${offset}&sort_by=${sort}&sort_dir=${dir}`;
+  if (q) url += `&q=${encodeURIComponent(q)}`;
+  if (status) url += `&status=${status}`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    renderTable(data.cases || []);
+    renderPagination(data.total || 0, page);
+    document.getElementById('total-count').textContent = `共 ${data.total||0} 条`;
+  } catch(e) {
+    document.getElementById('cases-tbody').innerHTML =
+      `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--red)">加载失败</td></tr>`;
+  }
+}
+
+function renderTable(cases) {
+  const tbody = document.getElementById('cases-tbody');
+  if (!cases.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--t3)">暂无数据</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = cases.map(c => `
+    <tr>
+      <td class="mono text-accent">${c.case_no}</td>
+      <td>${c.platform||'—'}</td>
+      <td class="mono text-amber">${c.amount ? '$'+Number(c.amount).toLocaleString() : '—'} <span style="color:var(--t3)">${c.coin||''}</span></td>
+      <td>${statusTag(c.status)}</td>
+      <td class="mono" style="color:var(--t3)">${(c.created_at||'').slice(0,16)}</td>
+      <td class="mono" style="color:var(--t3)">${(c.updated_at||'').slice(0,16)}</td>
+      <td><a href="/cases/${encodeURIComponent(c.case_no)}" class="btn btn-ghost btn-xs">查看详情</a></td>
+    </tr>`).join('');
+}
+
+function renderPagination(total, page) {
+  const totalPages = Math.max(1, Math.ceil(total/PAGE_SIZE));
+  const el = document.getElementById('pagination');
+  let html = `<span class="page-info">第 ${page}/${totalPages} 页，共 ${total} 条</span>`;
+  html += `<button class="page-btn" onclick="loadCases(${page-1})" ${page<=1?'disabled':''}>‹</button>`;
+  const start = Math.max(1, page-2), end = Math.min(totalPages, page+2);
+  for (let i=start; i<=end; i++) {
+    html += `<button class="page-btn ${i===page?'active':''}" onclick="loadCases(${i})">${i}</button>`;
+  }
+  html += `<button class="page-btn" onclick="loadCases(${page+1})" ${page>=totalPages?'disabled':''}>›</button>`;
+  el.innerHTML = html;
+}
+
+function resetFilter() {
+  document.getElementById('f-q').value = '';
+  document.getElementById('f-status').value = '';
+  document.getElementById('f-sort').value = 'created_at';
+  document.getElementById('f-dir').value = 'desc';
+  loadCases(1);
+}
+
+loadCases(1);
+</script>
+{% endblock %}

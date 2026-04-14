@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}审计日志 — CivicEye{% endblock %}
+{% block page_title %}▦ 审计日志{% endblock %}
+
+{% block content %}
+<div class="filter-bar">
+  <select class="input" id="f-actor" style="width:130px" onchange="loadLogs()">
+    <option value="">全部行为者</option>
+    <option value="ADMIN">管理员</option>
+    <option value="SYSTEM">系统</option>
+    <option value="USER">用户</option>
+  </select>
+  <select class="input" id="f-limit" style="width:100px" onchange="loadLogs()">
+    <option value="20">20 条</option>
+    <option value="50">50 条</option>
+    <option value="100">100 条</option>
+  </select>
+  <button class="btn btn-primary btn-sm" onclick="loadLogs()">刷新</button>
+</div>
+
+<div class="card" style="padding:16px">
+  <div id="audit-list">
+    <div style="color:var(--t3);font-size:13px;text-align:center;padding:24px">加载中...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function loadLogs() {
+  const actor = document.getElementById('f-actor').value;
+  const limit = document.getElementById('f-limit').value;
+  let url = `/api/audit-logs?limit=${limit}`;
+  if (actor) url += `&actor_type=${actor}`;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    renderLogs(data.logs || []);
+  } catch(e) {
+    document.getElementById('audit-list').innerHTML =
+      `<div style="color:var(--red);font-size:13px;padding:12px">加载失败</div>`;
+  }
+}
+
+function renderLogs(logs) {
+  const el = document.getElementById('audit-list');
+  if (!logs.length) {
+    el.innerHTML = '<div style="color:var(--t3);font-size:13px;text-align:center;padding:24px">暂无日志</div>';
+    return;
+  }
+  const actorClass = {ADMIN:'tag-blue', SYSTEM:'tag-purple', USER:'tag-amber'};
+  el.innerHTML = logs.map(l => `
+    <div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid rgba(0,229,255,0.04);align-items:flex-start">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--t3);white-space:nowrap;padding-top:2px;min-width:110px">${(l.logged_at||'').slice(0,16)}</div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px">
+          <span class="tag ${actorClass[l.actor_type]||'tag-blue'}" style="font-size:10px">${l.actor_type||'—'}</span>
+          <span class="mono" style="font-size:11px;color:var(--t2)">${l.action||'—'}</span>
+        </div>
+        <div style="font-size:11px;color:var(--t3);font-family:var(--mono)">${l.detail||''}</div>
+      </div>
+    </div>`).join('');
+}
+
+loadLogs();
+setInterval(loadLogs, 30000);
+</script>
+{% endblock %}
